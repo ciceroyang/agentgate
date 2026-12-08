@@ -218,3 +218,19 @@ test("candidateSources never invents an absolute path when home is missing", fun
   const sources = candidateSources({ home: null, roots: ["/r"], platform: "darwin" })
   assert.ok(sources.every(function (s) { return s.scope === "project" }))
 })
+
+test("config paths use the rules of the platform being described, not the host's", function () {
+  // The same options object has to produce a path a machine of that platform would actually
+  // have, whichever platform runs the test: this is what makes an audit of another machine,
+  // and a fixture for one, meaningful.
+  const darwin = candidateSources({ home: "/home/tester", roots: ["/work/repo"], platform: "darwin" })
+  assert.ok(darwin.some(function (s) { return s.abs === "/home/tester/.cursor/mcp.json" }))
+  assert.ok(darwin.some(function (s) { return s.abs === "/home/tester/Library/Application Support/Claude/claude_desktop_config.json" }))
+  assert.ok(darwin.some(function (s) { return s.abs === "/work/repo/.mcp.json" }))
+
+  const windows = candidateSources({ home: "C:\\Users\\tester", roots: [], platform: "win32" })
+  assert.ok(windows.some(function (s) { return s.abs === "C:\\Users\\tester\\.cursor\\mcp.json" }))
+  assert.ok(windows.some(function (s) { return s.abs === "C:\\Users\\tester\\AppData\\Roaming\\Claude\\claude_desktop_config.json" }))
+  assert.equal(windows.some(function (s) { return s.abs.indexOf("Library") !== -1 }), false)
+  assert.equal(windows.some(function (s) { return s.abs.indexOf("/") !== -1 }), false, "no posix separator on a windows path")
+})

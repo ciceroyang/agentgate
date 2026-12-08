@@ -10,7 +10,20 @@
  * as data instead of hidden in a parser branch. "parser" says how the file is read at all: a
  * TOML config is still listed and reported as unparsed rather than silently skipped.
  */
-import { join } from "node:path"
+import { posix, win32 } from "node:path"
+
+/**
+ * Join with the rules of the platform being described, not of the host doing the describing.
+ *
+ * `options.platform` already decides which catalog entries apply (a darwin-only path is skipped
+ * on linux), so it has to decide the separators too: with the host's `join`, a caller that asks
+ * "what would a linux machine find" on Windows got `\home\tester\.cursor\mcp.json`, which matches
+ * no linux path or fixture ever. The platform option then described a machine whose own paths it
+ * could not name.
+ */
+export function joinFor(platform) {
+  return platform === "win32" ? win32.join : posix.join
+}
 
 /** Relative to a repository root. Mirrors CONFIG_PATHS in checks/mcp-config.mjs on purpose. */
 export const PROJECT_SOURCES = [
@@ -32,6 +45,9 @@ export const MACHINE_SOURCES = [
   { path: ".config/zed/settings.json", tool: "zed", shape: "context_servers", parser: "json" },
   { path: "Library/Application Support/Claude/claude_desktop_config.json", tool: "claude-desktop", shape: "mcpServers", parser: "json", platforms: ["darwin"] },
   { path: ".config/Claude/claude_desktop_config.json", tool: "claude-desktop", shape: "mcpServers", parser: "json", platforms: ["linux"] },
+  // Windows keeps it outside the profile directory the other tools share. The registry is not
+  // read (that is stated as out of scope); the file on disk is what a config audit can show.
+  { path: "AppData/Roaming/Claude/claude_desktop_config.json", tool: "claude-desktop", shape: "mcpServers", parser: "json", platforms: ["win32"] },
   // The bounded parser reads only MCP table fields; unsupported MCP shapes remain incomplete.
   { path: ".codex/config.toml", tool: "codex", shape: "mcp_servers", parser: "toml" },
 ]
@@ -44,6 +60,7 @@ export function candidateSources(options) {
   const home = options.home
   const roots = options.roots || []
   const platform = options.platform || process.platform
+  const join = joinFor(platform)
   const out = []
   if (home) {
     for (const s of MACHINE_SOURCES) {
