@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { scratchDir } from "../../../test/tmpdir.mjs"
+import { POSIX } from "../../../test/platform.mjs"
 import { start } from "../src/start.mjs"
 import { appendCapture } from "../../history/src/ledger.mjs"
 
@@ -96,7 +97,9 @@ test("a service with no index is health_ok 0 rather than an empty scrape", async
   })
 })
 
-test("SIGTERM shuts the process down cleanly", async function () {
+// Windows has no signal delivery to a process: TerminateProcess ends it without running the
+// handler, so a clean shutdown cannot be asked for there. The property still holds on POSIX.
+test("SIGTERM shuts the process down cleanly", { skip: POSIX ? false : "this platform cannot deliver SIGTERM to a process" }, async function () {
   const dir = scratchDir("ag-metrics-")
   const indexPath = fixtureIndex(dir, [{ server: "a/one", verdict: "clean" }])
   const child = spawn(process.execPath, [BIN, "serve", "--index", indexPath, "--port", "0"], { cwd: ROOT })
