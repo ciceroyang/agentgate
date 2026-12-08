@@ -187,7 +187,7 @@ test("inventory to watch detects same-count risk changes and preserves a verifia
 test("the customer journey keeps evidence identity through discovery, policy, watch, pack and verification", () => {
   const dir = scratchDir("ag-trust-journey-")
   const config = JSON.stringify({ mcpServers: { fixture: { command: "npx", args: ["trust-fixture@1.0.0", "--token", "FAKE_PRIVATE_TOKEN"] } } })
-  const discovered = discover({ home: null, roots: [dir], platform: "linux", exists: p => p === join(dir, ".mcp.json"), readFile: () => config })
+  const discovered = discover({ home: null, roots: [dir], platform: process.platform, exists: p => p === join(dir, ".mcp.json"), readFile: () => config })
   const input = join(dir, "tools.json"), indexPath = join(dir, "index.json"), policyPath = join(dir, "policy.json")
   const text = renderInventory(discovered)
   assert.doesNotMatch(text, /FAKE_PRIVATE_TOKEN/)
