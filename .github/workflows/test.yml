@@ -56,6 +56,53 @@ jobs:
       - name: An incomplete scan exits 2 no matter what --fail-on says
         run: node -e "import('./packages/guard/test/invariant.mjs')"
 
+  windows:
+    # The suite was green here and had 39 failing cases on Windows, and none of them described
+    # this code: a host that cannot deliver SIGTERM, create a symlink without a privilege, or run
+    # a Linux shell was being reported as a defect. Those cases now say they cannot run here
+    # instead of failing, and this job is what keeps that true - the platform gates are asserted
+    # on the platform they describe, not assumed from the one CI happens to use.
+    #
+    # Not the 20k scale check and not docker: a p50 here measures the runner as much as the
+    # product, and the image is a Linux artefact either way.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Unit tests
+        run: npm test
+      - name: Release contents and version consistency
+        run: node scripts/release-check.mjs
+      - name: Buyer-facing acceptance against the packed release
+        run: npm run test:package
+      - name: M1 acceptance (the service answers what it claims to)
+        run: node scripts/acceptance.mjs
+      - name: M2 acceptance (policy fail, pass and incomplete)
+        run: node scripts/acceptance-m2.mjs
+      - name: M3 acceptance (SARIF, exit codes, and the silent-change diff)
+        run: node scripts/acceptance-m3.mjs
+      - name: M4 acceptance (the gateway refuses, filters and logs)
+        run: node scripts/acceptance-m4.mjs
+      - name: M5 acceptance (backup, restore, and a truncated archive that must fail)
+        run: node scripts/acceptance-m5.mjs
+      - name: Corpus regression (benign silent, positives fire)
+        run: node packages/guard/scripts/regression.mjs
+      - name: No third-party dependencies, asserted rather than assumed
+        run: node scripts/check-zero-deps.mjs
+      - name: Our own SBOM generates and parses
+        # runner.temp instead of /tmp: this shell is PowerShell, where /tmp is not a directory.
+        run: |
+          node scripts/sbom.mjs --out "${{ runner.temp }}/agentgate.cdx.json"
+          node -e "JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); console.log('sbom ok')" "${{ runner.temp }}/agentgate.cdx.json"
+      - name: Deploy rehearsal (everything except systemd and Caddy)
+        run: node scripts/rehearse-deploy.mjs
+      - name: Self-scan (minus the intentional bad examples)
+        run: node packages/guard/bin/agent-guard.mjs . --exclude packages/guard/corpus,node_modules --fail-on high
+      - name: An incomplete scan exits 2 no matter what --fail-on says
+        run: node -e "import('./packages/guard/test/invariant.mjs')"
+
   docker:
     # The compose path had never been run anywhere: there is no docker on the laptop or on the
     # deployment server, so its only evidence was a test that read the YAML. Zero runtime
