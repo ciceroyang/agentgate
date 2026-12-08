@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { scratchDir } from "./tmpdir.mjs"
+import { POSIX } from "./platform.mjs"
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "agentgate.mjs")
 
@@ -52,8 +53,12 @@ test("--out writes once and refuses to overwrite", function () {
   const first = run(["discover", "--home", dir, "--roots", join(dir, "repo"), "--out", target])
   assert.equal(first.status, 0, first.stderr)
   assert.equal(readFileSync(target, "utf8").trim(), "npm:demo-pkg@1.0.0")
-  const mode = statSync(target).mode & 0o777
-  assert.equal(mode, 0o600, "a private inventory should not be world readable")
+  // The file is written with mode 0o600, but Windows has no POSIX modes to read back: stat there
+  // synthesizes 0o666 from the read-only flag, so the assertion would measure the platform.
+  if (POSIX) {
+    const mode = statSync(target).mode & 0o777
+    assert.equal(mode, 0o600, "a private inventory should not be world readable")
+  }
   const second = run(["discover", "--home", dir, "--roots", join(dir, "repo"), "--out", target])
   assert.notEqual(second.status, 0)
 })

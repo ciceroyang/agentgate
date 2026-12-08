@@ -6,6 +6,7 @@ import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 import { scratchDir } from "./tmpdir.mjs"
+import { LINUX_BASH } from "./platform.mjs"
 
 /**
  * Deployment drift.
@@ -21,6 +22,13 @@ import { scratchDir } from "./tmpdir.mjs"
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+
+// These run the onboarding script the way a server does: through a Linux shell. Without one there
+// is no subject here, and a failure would describe the host instead of the script.
+const whenBash = function (name, fn) {
+  test(name, { skip: LINUX_BASH ? false : "needs a linux bash: the onboarding script runs on the server" }, fn)
+}
+
 const caddy = readFileSync(join(ROOT, "deploy", "Caddyfile"), "utf8")
 const unit = readFileSync(join(ROOT, "deploy", "agentgate.service"), "utf8")
 const script = readFileSync(join(ROOT, "scripts", "onboard-server.sh"), "utf8")
@@ -67,7 +75,7 @@ test("the unit's node path is detected rather than assumed", function () {
   assert.match(script, /s#\^ExecStart=.*#ExecStart=\$NODE_BIN/, "the unit is installed without substituting the real node path")
 })
 
-test("the onboarding script is valid shell and its dry run exits clean", function () {
+whenBash("the onboarding script is valid shell and its dry run exits clean", function () {
   const scriptPath = join(ROOT, "scripts", "onboard-server.sh")
   const syntax = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" })
   assert.equal(syntax.status, 0, syntax.stderr)
@@ -91,7 +99,7 @@ test("the onboarding script does not write to a fixed path in a shared temporary
   assert.match(script, /mktemp/, "temporary files have to be allocated with mktemp")
 })
 
-test("the onboarding script leaves nothing behind in the temporary directory", function () {
+whenBash("the onboarding script leaves nothing behind in the temporary directory", function () {
   // The unit file is written under $TMPDIR before it is installed, so it is removed by an EXIT
   // trap. When that trap cannot run -- or runs on a PATH without rm -- every rehearsal leaves the
   // generated unit and an empty mktemp file in a shared directory. The fake PATH in the tests is
@@ -107,7 +115,7 @@ test("the onboarding script leaves nothing behind in the temporary directory", f
   rmSync(scratch, { recursive: true, force: true })
 })
 
-test("the daily job cannot lose a day, and the review cannot skip a step", function () {
+whenBash("the daily job cannot lose a day, and the review cannot skip a step", function () {
   const scriptPath = join(ROOT, "scripts", "daily-job.sh")
   const syntax = spawnSync("sh", ["-n", scriptPath], { encoding: "utf8" })
   assert.equal(syntax.status, 0, syntax.stderr)
@@ -123,7 +131,7 @@ test("the daily job cannot lose a day, and the review cannot skip a step", funct
   assert.match(cron, /17 4,8,12,16,20 \* \* \* agentgate \/opt\/agentgate\/scripts\/daily-job\.sh/, "the job has to run more than once a day")
 })
 
-test("the installer picks the package manager the distribution actually has", function () {
+whenBash("the installer picks the package manager the distribution actually has", function () {
   // Alibaba Cloud Linux is RHEL family: no apt-get, dnf instead, SELinux enforcing. The script
   // called apt-get unconditionally, which stops at the first step on the default Aliyun image.
   // A fake PATH with only what the script needs reproduces that distribution here.
@@ -165,7 +173,7 @@ function dryRun(bin, args) {
   })
 }
 
-test("when the repository host is unreachable, the dry run says what to do about it", function () {
+whenBash("when the repository host is unreachable, the dry run says what to do about it", function () {
   // A mainland server frequently cannot clone github.com, and the clone is the first step.
   const bin = fakeBin(["uname", "hostname", "id", "sed"], {
     curl: "#!/bin/sh\ncase \"$*\" in *github.com*) exit 7 ;; *) echo 200 ;; esac\n",
@@ -178,7 +186,7 @@ test("when the repository host is unreachable, the dry run says what to do about
   rmSync(bin, { recursive: true, force: true })
 })
 
-test("a custom --repo is what the clone actually uses", function () {
+whenBash("a custom --repo is what the clone actually uses", function () {
   // The clone branch only runs when the target directory is not there yet. Without an explicit
   // --dir this test read the machine it ran on: it passed on a laptop and failed on the deploy
   // box, where /opt/agentgate already exists, so the script printed a pull instead of a clone.
@@ -249,7 +257,7 @@ test("the docker refresh writes the index the docker service reads", function ()
   assert.match(compose, /daily-snapshot\.mjs/, "the docker path never builds history")
 })
 
-test("--with-caddy still installs the service, and puts the TLS step last", function () {
+whenBash("--with-caddy still installs the service, and puts the TLS step last", function () {
   // The first version of this flag narrowed the wrong "if node mode" block, so --with-caddy
   // skipped installing the systemd unit entirely. That is the failure this asserts against:
   // adding a step must not remove one.
@@ -270,7 +278,7 @@ test("--with-caddy still installs the service, and puts the TLS step last", func
   assert.match(plain.stdout, /这一步没做/, "without the flag the outstanding step must still be stated")
 })
 
-test("--with-caddy appends to an existing Caddyfile instead of replacing it", function () {
+whenBash("--with-caddy appends to an existing Caddyfile instead of replacing it", function () {
   // The target machine already runs Caddy for another site on the apex. The first version of
   // this step copied our Caddyfile over /etc/caddy/Caddyfile, which would have taken that site
   // down. It must back up and append, and roll back if the result does not validate.
@@ -296,7 +304,7 @@ test("--with-caddy appends to an existing Caddyfile instead of replacing it", fu
   rmSync(fakeRepo, { recursive: true, force: true })
 })
 
-test("a server without a usable node stops at the check, with instructions", function () {
+whenBash("a server without a usable node stops at the check, with instructions", function () {
   // Without this the script printed one line and carried on, so every later step failed with
   // "/usr/bin/node: not found" and nothing said why. Node is the one runtime it does not install.
   const bin = scratchDir("ag-node-")
@@ -319,7 +327,7 @@ test("a server without a usable node stops at the check, with instructions", fun
   rmSync(bin, { recursive: true, force: true })
 })
 
-test("--port reaches the smoke check, the unit and the Caddyfile block", function () {
+whenBash("--port reaches the smoke check, the unit and the Caddyfile block", function () {
   // The machine already runs another site. If 8080 turns out to be taken there, the first
   // collection would finish and then the service would fail to bind, so the port has to be
   // something the operator can move -- and it has to move consistently, not in one place only.

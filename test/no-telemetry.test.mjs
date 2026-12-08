@@ -69,7 +69,11 @@ test("serve reaches nothing, and still answers", async function () {
     assert.ok(body, "the service never answered: " + log.slice(0, 300))
     assert.ok(body.index, "something that is not this service answered on port " + port)
   } finally {
+    const gone = new Promise(function (resolve) { child.once("exit", resolve); child.once("error", resolve) })
     child.kill("SIGKILL")
-    rmSync(dir, { recursive: true, force: true })
+    // Windows refuses to remove a directory whose killed child is still closing handles, and says
+    // EPERM. Waiting for the exit and retrying asks for the same outcome later, not a different one.
+    await gone
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

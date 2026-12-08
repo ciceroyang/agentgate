@@ -1,10 +1,11 @@
-import { test } from "node:test"
+import test from "node:test"
 import assert from "node:assert/strict"
 import { writeFileSync, readFileSync, existsSync, rmSync } from "node:fs"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 import { scratchDir } from "./tmpdir.mjs"
+import { LINUX_BASH } from "./platform.mjs"
 
 /**
  * Appending into a Caddyfile that belongs to somebody else.
@@ -17,6 +18,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const SCRIPT = join(ROOT, "scripts", "caddy-append.sh")
 const MARK = "# agentgate-managed-begin"
 
+// The script under test edits a Caddyfile on a server; without a Linux bash there is nothing here
+// to exercise, and failing would describe this host instead of the script.
+const whenBash = function (name, fn) {
+  test(name, { skip: LINUX_BASH ? false : "needs a linux bash: scripts/caddy-append.sh belongs on the server" }, fn)
+}
+
 function setup(destContent) {
   const dir = scratchDir("ag-append-")
   const dest = join(dir, "Caddyfile")
@@ -27,7 +34,7 @@ function setup(destContent) {
 }
 const run = function (s) { return spawnSync("bash", [SCRIPT, s.dest, s.block], { encoding: "utf8" }) }
 
-test("a last line without a newline does not swallow the first line of the block", function () {
+whenBash("a last line without a newline does not swallow the first line of the block", function () {
   const s = setup("xn--5kvo87g.com {\n  file_server\n}")   // no trailing newline
   const out = run(s)
   assert.equal(out.status, 0, out.stderr)
@@ -38,7 +45,7 @@ test("a last line without a newline does not swallow the first line of the block
   rmSync(s.dir, { recursive: true, force: true })
 })
 
-test("running twice replaces the block instead of stacking it", function () {
+whenBash("running twice replaces the block instead of stacking it", function () {
   const s = setup("xn--5kvo87g.com {\n  file_server\n}\n")
   run(s)
   run(s)
@@ -49,7 +56,7 @@ test("running twice replaces the block instead of stacking it", function () {
   rmSync(s.dir, { recursive: true, force: true })
 })
 
-test("a missing Caddyfile is created, and a backup is kept when one exists", function () {
+whenBash("a missing Caddyfile is created, and a backup is kept when one exists", function () {
   const fresh = setup(null)
   assert.equal(existsSync(fresh.dest), false)
   assert.equal(run(fresh).status, 0)

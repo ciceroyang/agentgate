@@ -6,6 +6,7 @@ import { walk, makeReader } from "../src/fs-scan.mjs"
 import { runScan } from "../src/engine.mjs"
 import { check as sourceInjection } from "../src/checks/source-injection.mjs"
 import { scratchDir } from "../../../test/tmpdir.mjs"
+import { SYMLINKS } from "../../../test/platform.mjs"
 
 /**
  * The walker, pointed at repositories this project does not control.
@@ -17,7 +18,10 @@ import { scratchDir } from "../../../test/tmpdir.mjs"
  * silently. The second is now enforced with a size limit that fails loudly.
  */
 
-test("a link out of the tree is not followed, and a loop terminates", function () {
+// The property is real, but it can only be exercised where a link can be made: Windows refuses
+// symlink creation without a privilege this test does not have, and asking for one is not the
+// test's job.
+test("a link out of the tree is not followed, and a loop terminates", { skip: SYMLINKS ? false : "this host does not allow creating symlinks" }, function () {
   const base = scratchDir("ag-walk-")
   const root = join(base, "root")
   const outside = join(base, "outside")
