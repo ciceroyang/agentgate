@@ -35,6 +35,19 @@ function run(command, args, settings) {
   return spawnSync(command, args, Object.assign({ cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }, settings || {}))
 }
 
+/**
+ * npm is a shell script on POSIX and npm.cmd on Windows, where child_process cannot execute the
+ * .cmd shim without a shell: asking for "npm" fails with ENOENT, and this gate then reports
+ * "npm pack 退出 null" and blocks a release that is fine. When npm started us, npm_execpath names
+ * the JavaScript entry, so the same npm runs under this node with its arguments untouched.
+ */
+function npm(args, settings) {
+  const entry = process.env.npm_execpath
+  if (entry && /\.(c|m)?js$/.test(entry)) return run(process.execPath, [entry].concat(args), settings)
+  const windows = process.platform === "win32"
+  return run(windows ? "npm.cmd" : "npm", args, Object.assign({ shell: windows }, settings || {}))
+}
+
 const args = parse(process.argv.slice(2))
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))
 const version = String(args.version || pkg.version)
@@ -75,7 +88,7 @@ const changelogPath = join(ROOT, "CHANGELOG.md")
 const changelog = existsSync(changelogPath) ? readFileSync(changelogPath, "utf8") : ""
 add("problem", "CHANGELOG 里有这个版本的一节", changelogHasVersion(changelog, version), "CHANGELOG.md 里没有 " + version)
 
-const packed = run("npm", ["pack", "--dry-run", "--ignore-scripts", "--json"])
+const packed = npm(["pack", "--dry-run", "--ignore-scripts", "--json"])
 add("problem", "npm pack 正常退出", packed.status === 0, "npm pack 退出 " + String(packed.status))
 let packPaths = null
 try {
@@ -93,7 +106,7 @@ if (packPaths) {
 }
 
 if (args.tests === true) {
-  const tests = run("npm", ["test", "--silent"])
+  const tests = npm(["test", "--silent"])
   add("problem", "测试通过", tests.status === 0, "npm test 退出 " + String(tests.status))
 } else {
   checks.push({ level: "warning", name: "测试通过", ok: false, detail: "本次预检未运行测试（可单独运行 npm test，或使用 --tests）" })

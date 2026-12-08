@@ -1,0 +1,6 @@
+# Every file here is text whose bytes are read back: the sample evidence pack is published byte
+# for byte and its manifest hashes those bytes, so a checkout must not rewrite line endings.
+# Without this, core.autocrlf=true (the Windows default) makes the generator and the published
+# copy disagree — on the one platform where that default applies. LF everywhere keeps the working
+# tree identical to the blob that CI reads.
+* text=auto eol=lf

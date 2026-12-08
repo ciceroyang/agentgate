@@ -16,10 +16,24 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))
 const jsonAt = path => JSON.parse(readFileSync(path, "utf8"))
 const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 })
 function run(command, args, cwd = ROOT) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 120000, maxBuffer: 16 * 1024 * 1024 })
+  // npm.cmd is a shell shim: Windows cannot execute it through spawn without a shell, and a
+  // packed release is the one artefact that has to be buildable on every platform the CLI runs on.
+  const shell = process.platform === "win32" && /\.cmd$/i.test(command)
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 120000, maxBuffer: 16 * 1024 * 1024, shell: shell })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(command + " failed (" + result.status + "):\n" + result.stdout + result.stderr)
   return result.stdout
+}
+
+/**
+ * npm is a shell script on POSIX and npm.cmd on Windows: asking for "npm" as a command fails with
+ * ENOENT there, which used to make packing a release impossible on that platform. When npm started
+ * us, npm_execpath names the JavaScript entry, so the same npm runs under this node.
+ */
+function npm(args) {
+  const entry = process.env.npm_execpath
+  if (entry && /\.(c|m)?js$/.test(entry)) return run(process.execPath, [entry].concat(args))
+  return run(process.platform === "win32" ? "npm.cmd" : "npm", args)
 }
 function reject(problems) { if (problems.length) throw new Error(problems.join("\n")) }
 function safeFilename(name) {
@@ -48,7 +62,7 @@ try {
     // A supplied output directory must be new: never overwrite an earlier acceptance result.
     const output = args.length ? resolve(args[1]) : mkdtempSync(join(tmpdir(), "agentgate-release-"))
     if (args.length) mkdirSync(output, { mode: 0o700 })
-    const packed = JSON.parse(run("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", output]))
+    const packed = JSON.parse(npm(["pack", "--ignore-scripts", "--json", "--pack-destination", output]))
     if (!Array.isArray(packed) || packed.length !== 1) throw new Error("Expected exactly one npm package")
     const entry = packed[0]
     if (entry.name !== pkg.name || entry.version !== pkg.version) throw new Error("Packed identity differs from package.json")

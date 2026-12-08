@@ -1,10 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs"
-import { join, dirname, resolve } from "node:path"
+import { join, dirname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync, spawn } from "node:child_process"
 import { scratchDir } from "./tmpdir.mjs"
+import { spawnNpm } from "./npm.mjs"
 
 /**
  * The package rehearsal.
@@ -20,7 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 function pack() {
   const work = scratchDir("ag-pack-")
-  const run = spawnSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: ROOT, encoding: "utf8" })
+  const run = spawnNpm(["pack", "--json", "--pack-destination", work], { cwd: ROOT })
   assert.equal(run.status, 0, "npm pack failed: " + run.stderr)
   const meta = JSON.parse(run.stdout)
   const entry = meta[0]
@@ -44,7 +45,9 @@ function extract(tarball, work) {
 /** Every module reachable by a relative import from an entry file. */
 function reachableModules(entry, seen) {
   seen = seen || new Set()
-  const rel = entry.slice(ROOT.length + 1)
+  // The tarball lists posix paths whatever the host is, so a Windows separator would report every
+  // shipped module as missing.
+  const rel = entry.slice(ROOT.length + 1).split(sep).join("/")
   if (seen.has(rel)) return seen
   seen.add(rel)
   const text = readFileSync(entry, "utf8")
