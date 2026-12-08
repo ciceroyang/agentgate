@@ -30,6 +30,12 @@ function xml(value) {
  * nine-megabyte index, which does not get better as the registry grows. The revalidation
  * is the load-bearing part - the runbook promises that a refresh takes effect without a
  * restart, and a cache without it would quietly break that promise.
+ *
+ * The one rewrite this cannot see is a same-size one inside a single filesystem clock tick:
+ * Windows stamps a write with the ~15.6 ms system tick, so two rewrites that close together
+ * carry one timestamp. A refresh reads a registry over the network and writes once, which is
+ * not that case; it is noted here because the test had to wait out the tick rather than assert
+ * that the clock is finer than it is.
  */
 const cache = new Map()
 
