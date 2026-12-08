@@ -9,13 +9,18 @@ function writeIndex(path, server, generatedAt) {
   writeFileSync(path, JSON.stringify({ generatedAt: generatedAt || "T", count: 1, records: [{ server: server, verdict: "clean", packages: [], evidence: {} }] }))
 }
 
-test("a refresh takes effect without restarting the service", function () {
+test("a refresh takes effect without restarting the service", async function () {
   clearIndexCache()
   const dir = scratchDir("ag-cache-")
   const path = join(dir, "index.json")
   writeIndex(path, "before/one")
   const svc = createService({ indexPath: path })
   assert.match(svc.handle("GET", "/v1/servers/before/one").body, /before\/one/)
+  // Windows stamps a write with the ~15.6 ms system clock tick, so two same-size rewrites inside
+  // one tick carry one timestamp and the (mtime, size) revalidation cannot tell them apart. Waiting
+  // out the tick is waiting for the timestamp this filesystem actually records; a refresh reads a
+  // registry over the network and writes once, so it is never two writes inside 20 ms.
+  await new Promise(function (r) { setTimeout(r, 20) })
   writeIndex(path, "after/two", "T2")
   const after = svc.handle("GET", "/v1/servers/after/two")
   assert.equal(after.status, 200, "the new record must be visible: " + after.body.slice(0, 120))

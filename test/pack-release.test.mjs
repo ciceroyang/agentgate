@@ -36,5 +36,5 @@ test("CI checks delivered packages and publish names the verified tarball instea
   assert.match(publish, /node scripts\/pack-release\.mjs --out-dir/)
   assert.match(publish, /node scripts\/pack-release\.mjs --verified-path/)
   assert.match(publish, /npm publish "\$tarball" --ignore-scripts --provenance --access public --tag next/)
-  assert.equal((ci.match(/run: npm run test:package/g) || []).length, 2, "test the delivery on both supported CI runtimes")
+  assert.equal((ci.match(/run: npm run test:package/g) || []).length, 3, "test the delivery on every CI runtime that ships it: node 24, the node 20 floor, and Windows")
 })
